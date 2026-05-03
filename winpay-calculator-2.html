@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WinPay USDT Calculator</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=DM+Mono:wght@300;400;500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --blue:    #9SB1EE;
+    --blue:    #95B1EE;
+    --cream:   #FFFDF5;
+    --green:   #E7F1A8;
+    --navy:    #364C84;
+    --navy-dark: #2a3d6e;
+    --text:    #364C84;
+    --text-soft: rgba(54,76,132,0.55);
+    --text-faint: rgba(54,76,132,0.35);
+    --border:  rgba(54,76,132,0.12);
+    --border-mid: rgba(54,76,132,0.22);
+    --card-bg: rgba(255,253,245,0.85);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: 'Jost', sans-serif;
+    background-color: var(--cream);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0 0 80px;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* Particle canvas */
+  #particle-canvas {
+    position:fixed; inset:0;
+    pointer-events:none; z-index:0;
+  }
+
+  /* Subtle grain overlay */
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity:0.025; pointer-events:none; z-index:1;
+  }
+
+  /* Ambient color washes */
+  body::after {
+    content:'';
+    position:fixed; inset:0;
+    background:
+      radial-gradient(ellipse 70% 50% at 0% 0%, rgba(149,177,238,0.18) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 60% at 100% 100%, rgba(231,241,168,0.22) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 35% at 80% 5%, rgba(54,76,132,0.06) 0%, transparent 55%);
+    pointer-events:none; z-index:1;
+  }
+
+  /* Card glow — edge shimmer */
+  .input-card, .step-card {
+    position: relative;
+  }
+  .input-card::before, .step-card::before {
+    content:'';
+    position:absolute; inset:-1px;
+    border-radius:17px;
+    background: linear-gradient(
+      135deg,
+      rgba(149,177,238,0.55) 0%,
+      rgba(255,253,245,0.0) 40%,
+      rgba(231,241,168,0.4) 100%
+    );
+    z-index:-1;
+    opacity:0;
+    transition: opacity 0.4s ease;
+  }
+  .input-card:hover::before, .step-card:hover::before,
+  .input-card.active::before, .step-card[style*="block"]::before {
+    opacity:1;
+  }
+  /* Always glow on visible step cards */
+  .step-card {
+    box-shadow:
+      0 2px 20px rgba(54,76,132,0.06),
+      0 0 0 1px rgba(149,177,238,0.18),
+      0 0 24px rgba(149,177,238,0.12),
+      0 0 2px rgba(149,177,238,0.25) inset;
+  }
+  .input-card {
+    box-shadow:
+      0 2px 20px rgba(54,76,132,0.06),
+      0 0 0 1px rgba(149,177,238,0.15),
+      0 0 18px rgba(149,177,238,0.10),
+      0 0 2px rgba(149,177,238,0.2) inset;
+  }
+  .step-card.step-4 {
+    box-shadow:
+      0 2px 20px rgba(54,76,132,0.06),
+      0 0 0 1px rgba(149,177,238,0.3),
+      0 0 32px rgba(149,177,238,0.18),
+      0 0 3px rgba(149,177,238,0.3) inset;
+  }
+  .step-card.final-card {
+    box-shadow:
+      0 2px 20px rgba(54,76,132,0.08),
+      0 0 0 1px rgba(54,76,132,0.2),
+      0 0 40px rgba(54,76,132,0.12),
+      0 0 3px rgba(54,76,132,0.15) inset;
+  }
+
+  .wrap { position:relative; z-index:2; padding:0 18px; max-width:480px; margin:0 auto; }
+
+  /* ── HEADER ── */
+  .header { text-align:center; padding:44px 0 32px; }
+
+  .header-badge {
+    display:inline-flex; align-items:center; gap:7px;
+    background:transparent; border:1px solid var(--border-mid);
+    color:var(--text-soft); font-family:'Jost',sans-serif;
+    font-size:9px; font-weight:500; letter-spacing:3px;
+    text-transform:uppercase; padding:6px 16px; border-radius:30px; margin-bottom:18px;
+  }
+
+  .header h1 {
+    font-family:'Cormorant Garamond', serif;
+    font-size:38px; font-weight:300; color:var(--navy);
+    line-height:1.1; letter-spacing:-0.5px;
+  }
+  .header h1 em {
+    font-style:italic; font-weight:400; color:var(--blue);
+  }
+  .header p {
+    font-family:'Jost',sans-serif;
+    font-size:12px; font-weight:300; letter-spacing:0.5px;
+    color:var(--text-soft); margin-top:10px;
+  }
+
+  /* ── INPUT CARDS ── */
+  .input-card {
+    background:var(--card-bg);
+    border:1px solid var(--border);
+    border-radius:16px; padding:20px; margin-bottom:10px;
+    backdrop-filter:blur(16px);
+    box-shadow:0 2px 20px rgba(54,76,132,0.06);
+  }
+
+  .field-label {
+    font-family:'Jost',sans-serif;
+    font-size:9px; font-weight:500; letter-spacing:2.5px;
+    text-transform:uppercase; color:var(--text-soft); margin-bottom:12px;
+  }
+
+  .input-pill {
+    display:flex; align-items:center;
+    background:rgba(255,253,245,0.8);
+    border:1px solid var(--border-mid);
+    border-radius:12px; overflow:hidden; transition:border-color 0.2s;
+  }
+  .input-pill:focus-within { border-color:var(--blue); }
+
+  .input-pill input {
+    flex:1; background:transparent; border:none; outline:none;
+    padding:14px 16px; font-family:'DM Mono',monospace;
+    font-size:18px; font-weight:400; color:var(--navy); min-width:0;
+  }
+  .input-pill input::placeholder { color:var(--text-faint); }
+
+  .pill-btn {
+    background:var(--navy); color:var(--cream); border:none;
+    padding:11px 18px; font-family:'Jost',sans-serif;
+    font-size:11px; font-weight:500; letter-spacing:1.5px;
+    text-transform:uppercase; cursor:pointer;
+    transition:background 0.2s; flex-shrink:0; margin:4px; border-radius:8px;
+  }
+  .pill-btn:hover { background:var(--navy-dark); }
+
+  .hint-text {
+    font-size:11px; font-weight:300; color:var(--text-faint);
+    margin-top:8px; padding-left:2px; letter-spacing:0.2px;
+  }
+
+  .confirmed-row {
+    display:none; align-items:center; gap:12px;
+    background:rgba(149,177,238,0.08);
+    border:1px solid rgba(149,177,238,0.3);
+    border-radius:12px; padding:14px 16px;
+  }
+  .confirmed-row .c-val {
+    font-family:'DM Mono',monospace; font-size:18px; font-weight:400;
+    color:var(--navy); flex:1;
+  }
+  .confirmed-row .c-unit {
+    font-size:11px; color:var(--text-soft); font-weight:500; letter-spacing:0.5px;
+  }
+
+  .calc-btn {
+    width:100%; background:var(--navy);
+    color:var(--cream); border:none; border-radius:14px; padding:17px;
+    font-family:'Jost',sans-serif; font-size:12px; font-weight:500;
+    letter-spacing:2px; text-transform:uppercase;
+    cursor:pointer; transition:all 0.2s; display:none;
+    margin-bottom:10px; box-shadow:0 4px 24px rgba(54,76,132,0.25);
+  }
+  .calc-btn:hover { transform:translateY(-1px); background:var(--navy-dark); box-shadow:0 8px 32px rgba(54,76,132,0.3); }
+
+  /* ── STEP CARDS ── */
+  .step-card {
+    display:none;
+    background:var(--card-bg);
+    border:1px solid var(--border);
+    border-radius:16px; padding:22px; margin-bottom:10px;
+    backdrop-filter:blur(16px);
+    box-shadow:0 2px 20px rgba(54,76,132,0.06);
+    animation:slideUp 0.45s cubic-bezier(0.16,1,0.3,1) both;
+  }
+  @keyframes slideUp {
+    from { opacity:0; transform:translateY(20px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+  .step-card.step-4 { border-color:rgba(149,177,238,0.4); }
+  .step-card.final-card {
+    border-color:rgba(54,76,132,0.25);
+    background:rgba(54,76,132,0.04);
+  }
+
+  .step-header { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+
+  .step-num {
+    width:28px; height:28px; border-radius:50%;
+    background:transparent; border:1px solid var(--border-mid);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Cormorant Garamond',serif;
+    font-size:14px; font-weight:400; color:var(--text-soft); flex-shrink:0;
+  }
+  .step-card.step-4 .step-num { border-color:var(--blue); color:var(--blue); }
+
+  .step-title {
+    font-family:'Cormorant Garamond',serif;
+    font-size:18px; font-weight:500; color:var(--navy); letter-spacing:0.1px;
+  }
+  .step-body {
+    font-size:13px; font-weight:300; color:var(--text-soft); line-height:1.7;
+  }
+
+  /* ── Value box ── */
+  .val-box {
+    background:rgba(149,177,238,0.07);
+    border:1px solid rgba(149,177,238,0.28);
+    border-radius:12px; padding:14px 16px; margin:14px 0;
+    display:flex; align-items:center; gap:12px;
+  }
+  .vb-inner { flex:1; }
+  .vb-label {
+    font-size:8.5px; font-weight:500; text-transform:uppercase;
+    letter-spacing:2px; color:var(--blue); margin-bottom:5px;
+  }
+  .vb-amount {
+    font-family:'DM Mono',monospace; font-size:22px; font-weight:400; color:var(--navy);
+  }
+  .vb-unit { font-size:10px; color:var(--text-faint); font-weight:500; letter-spacing:1px; }
+
+  /* ── Copy btn ── */
+  .copy-btn {
+    background:transparent;
+    border:1px solid var(--border-mid);
+    border-radius:8px; padding:8px 14px; color:var(--text-soft);
+    font-family:'Jost',sans-serif; font-size:10px; font-weight:500;
+    letter-spacing:1.5px; text-transform:uppercase;
+    cursor:pointer; transition:all 0.2s; white-space:nowrap; flex-shrink:0;
+  }
+  .copy-btn:hover { background:var(--navy); color:var(--cream); border-color:var(--navy); }
+  .copy-btn.copied { background:rgba(149,177,238,0.15); border-color:var(--blue); color:var(--navy); }
+
+  /* ── Info blocks ── */
+  .info-block {
+    background:rgba(231,241,168,0.25);
+    border-left:2px solid rgba(149,177,238,0.6);
+    border-radius:0 10px 10px 0; padding:11px 14px; margin:10px 0;
+    font-size:12.5px; font-weight:300; color:var(--text-soft); line-height:1.6;
+  }
+  .info-block strong { color:var(--navy); font-weight:500; }
+  .info-block.warn {
+    background:rgba(54,76,132,0.04);
+    border-left-color:var(--navy);
+  }
+
+  /* ── Screenshot box ── */
+  .ss-box {
+    background:rgba(231,241,168,0.35);
+    border:1px dashed rgba(149,177,238,0.5);
+    border-radius:12px; padding:13px 14px; margin:12px 0;
+    display:flex; gap:10px; align-items:flex-start;
+  }
+  .ss-box .ico { font-size:16px; flex-shrink:0; margin-top:1px; }
+  .ss-box p { font-size:12.5px; font-weight:300; color:var(--text-soft); line-height:1.55; }
+  .ss-box p strong { font-weight:500; color:var(--navy); }
+
+  /* ── Match box ── */
+  .match-box {
+    background:rgba(149,177,238,0.07);
+    border:1px solid rgba(149,177,238,0.25);
+    border-radius:12px; padding:13px 15px; margin:12px 0;
+    display:flex; gap:10px; align-items:flex-start;
+  }
+  .match-box .ico { font-size:16px; flex-shrink:0; }
+  .match-box .txt { font-size:12.5px; font-weight:300; color:var(--text-soft); line-height:1.6; }
+  .match-box .txt strong { color:var(--navy); font-weight:500; }
+
+  /* ── BSC tag ── */
+  .bsc-tag {
+    display:inline-flex; align-items:center; gap:7px;
+    background:rgba(149,177,238,0.1);
+    border:1px solid rgba(149,177,238,0.4);
+    border-radius:8px; padding:8px 14px; margin:10px 0;
+    font-size:12px; font-weight:500; color:var(--navy); letter-spacing:0.3px;
+  }
+
+  /* ── Got it btn ── */
+  .gotit-btn {
+    width:100%;
+    background:transparent;
+    border:1px solid var(--border-mid);
+    border-radius:12px; padding:14px;
+    color:var(--text-soft);
+    font-family:'Jost',sans-serif;
+    font-size:11px; font-weight:500; letter-spacing:1.8px;
+    text-transform:uppercase;
+    cursor:pointer; transition:all 0.2s; margin-top:18px;
+  }
+  .gotit-btn:hover {
+    background:var(--navy); color:var(--cream);
+    border-color:var(--navy); transform:translateY(-1px);
+    box-shadow:0 4px 16px rgba(54,76,132,0.2);
+  }
+
+  /* ── WINPAY MOCKUP ── */
+  .winpay-mockup {
+    background:#fff; border-radius:16px; padding:18px 16px;
+    margin:16px 0 10px; color:#111;
+    box-shadow:0 4px 28px rgba(54,76,132,0.12);
+    border:1px solid rgba(54,76,132,0.08);
+    font-family:'Jost',sans-serif;
+  }
+
+  .wp-net-title {
+    font-size:15px; font-weight:700; color:#111;
+    margin-bottom:12px;
+  }
+
+  .wp-networks { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+  .wp-net {
+    background:#fff; border:1.5px solid #e0e4ed; border-radius:14px;
+    padding:13px 10px 13px 12px; display:flex; align-items:center;
+    position:relative; overflow:hidden; gap:10px;
+  }
+  .wp-net.selected {
+    border:2px solid #29b6d8;
+  }
+
+  .wp-badge {
+    position:absolute; top:0; right:0;
+    font-family:'Jost',sans-serif;
+    font-size:9px; font-weight:700; letter-spacing:0.5px;
+    padding:4px 10px; border-radius:0 12px 0 10px;
+    background:#b0bac8; color:#fff;
+  }
+  .wp-net.selected .wp-badge { background:#29b6d8; color:#fff; }
+
+  .wp-icon {
+    width:38px; height:38px; border-radius:50%; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:17px; font-weight:900;
+  }
+  .ico-trc { background:#e8473f; color:#fff; }
+  .ico-bsc { background:#26a17b; color:#fff; }
+  /* Polygon: white bg, purple circle border, inner ⊕ symbol */
+  .ico-pol {
+    background:#fff;
+    border:2.5px solid #7b3fe4;
+    color:#7b3fe4;
+    font-size:16px;
+  }
+
+  .wp-name {
+    font-size:13px; font-weight:600; color:#111;
+    padding-right:28px; line-height:1.25;
+  }
+
+  .wp-polygon { grid-column:1; grid-row:2; }
+
+  .select-hint {
+    font-size:11px; font-weight:600; color:#29b6d8;
+    margin:9px 0 12px; display:flex;
+    align-items:center; justify-content:flex-end; gap:5px;
+  }
+
+  .wp-caution {
+    background:#fffbeb; border:1px solid #f0c040;
+    border-radius:10px; padding:10px 13px;
+    display:flex; gap:8px; align-items:flex-start;
+  }
+  .wp-caution p {
+    font-size:11px; font-weight:300; color:#7a4f00; line-height:1.5;
+  }
+  .wp-caution strong { font-weight:600; }
+
+  /* ── Summary ── */
+  .sum-row {
+    display:flex; justify-content:space-between; align-items:center;
+    padding:11px 0; border-bottom:1px solid var(--border);
+  }
+  .sum-row:last-child { border-bottom:none; }
+  .sum-row .sl {
+    font-size:11px; font-weight:400; letter-spacing:0.3px;
+    color:var(--text-soft);
+  }
+  .sum-row .sv {
+    font-family:'DM Mono',monospace; font-size:13px; color:var(--navy);
+  }
+
+  .final-title {
+    font-family:'Cormorant Garamond',serif;
+    font-size:26px; font-weight:400; color:var(--navy);
+    text-align:center; margin-bottom:5px; letter-spacing:0.3px;
+  }
+  .final-sub {
+    font-size:10px; font-weight:400; letter-spacing:2.5px;
+    text-transform:uppercase;
+    color:var(--text-faint); text-align:center; margin-bottom:22px;
+  }
+
+  .restart-btn {
+    width:100%;
+    background:transparent;
+    border:1px solid rgba(149,177,238,0.4);
+    border-radius:12px; padding:14px;
+    color:var(--blue);
+    font-family:'Jost',sans-serif;
+    font-size:11px; font-weight:500; letter-spacing:1.8px;
+    text-transform:uppercase;
+    cursor:pointer; margin-top:20px; transition:all 0.2s;
+  }
+  .restart-btn:hover { background:var(--blue); color:var(--cream); border-color:var(--blue); }
+
+  @keyframes shake {
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-7px)}40%{transform:translateX(7px)}
+    60%{transform:translateX(-4px)}80%{transform:translateX(4px)}
+  }
+  .shake { animation:shake 0.38s ease; }
+
+  /* Section label above step body */
+  .section-micro {
+    font-size:9px; font-weight:500; letter-spacing:2px;
+    text-transform:uppercase; color:var(--blue); margin:14px 0 8px;
+  }
+
+  /* Divider line */
+  .thin-divider {
+    border:none; border-top:1px solid var(--border); margin:14px 0;
+  }
+</style>
+</head>
+<body>
+<canvas id="particle-canvas"></canvas>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-badge">WinPay · Binance</div>
+    <h1>USDT <em>Top-Up</em><br>Calculator</h1>
+    <p>Follow each step carefully to avoid payment errors</p>
+  </div>
+
+  <!-- FIELD 1 -->
+  <div class="input-card" id="field1-section">
+    <div class="field-label">Your Binance USDT Balance</div>
+    <div class="input-pill">
+      <input id="usdt-input" type="number" placeholder="e.g. 500" step="any" min="0">
+      <button class="pill-btn" onclick="confirmField1()">Confirm ✓</button>
+    </div>
+    <div class="hint-text">Enter the USDT amount available in your Binance wallet</div>
+  </div>
+
+  <div class="input-card" id="field1-confirmed" style="display:none;">
+    <div class="field-label">Your Binance USDT Balance</div>
+    <div class="confirmed-row" style="display:flex;">
+      <span class="c-val" id="usdt-confirmed-val"></span>
+      <span class="c-unit">USDT &nbsp;✅</span>
+    </div>
+  </div>
+
+  <!-- FIELD 2 -->
+  <div class="input-card" id="field2-section" style="display:none;">
+    <div class="field-label">WinPay Rate (RP per 1 USDT)</div>
+    <div class="input-pill">
+      <input id="rate-input" type="number" placeholder="106" step="any" min="0" value="106">
+      <button class="pill-btn" onclick="confirmField2()">Confirm ✓</button>
+    </div>
+    <div class="hint-text">Default 106 — change only if WinPay shows a different rate today</div>
+  </div>
+
+  <div class="input-card" id="field2-confirmed" style="display:none;">
+    <div class="field-label">WinPay Rate</div>
+    <div class="confirmed-row" style="display:flex;">
+      <span class="c-val" id="rate-confirmed-val"></span>
+      <span class="c-unit">RP / USDT &nbsp;✅</span>
+    </div>
+  </div>
+
+  <button class="calc-btn" id="calc-btn" onclick="calculate()">Calculate All Steps</button>
+
+  <!-- STEP 1 -->
+  <div class="step-card step-1" id="step1">
+    <div class="step-header">
+      <div class="step-num">1</div>
+      <div class="step-title">Open WinPay — Enter RP & Select BSC</div>
+    </div>
+    <div class="step-body">
+      <p>In WinPay top-up, enter this RP amount:</p>
+
+      <div class="val-box">
+        <div class="vb-inner">
+          <div class="vb-label">Enter in WinPay</div>
+          <div class="vb-amount" id="s1-rp">—</div>
+        </div>
+        <div class="vb-unit">RP</div>
+        <button class="copy-btn" onclick="copyRaw('s1-rp-raw', this)">Copy</button>
+      </div>
+      <span id="s1-rp-raw" style="display:none;"></span>
+
+      <p class="section-micro">Your WinPay screen looks like this ↓</p>
+
+      <!-- WinPay mockup — matches real WinPay screenshot -->
+      <div class="winpay-mockup">
+        <div class="wp-net-title">Select top-up currency</div>
+
+        <div class="wp-networks">
+
+          <!-- TRC20 -->
+          <div class="wp-net">
+            <div class="wp-badge">TRC20</div>
+            <div class="wp-icon ico-trc">
+              <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+                <text x="50%" y="72%" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" font-family="Arial">₮</text>
+              </svg>
+            </div>
+            <div class="wp-name">USDT-TRC20</div>
+          </div>
+
+          <!-- BSC — selected -->
+          <div class="wp-net selected">
+            <div class="wp-badge">BSC</div>
+            <div class="wp-icon ico-bsc">
+              <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+                <text x="50%" y="72%" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" font-family="Arial">₮</text>
+              </svg>
+            </div>
+            <div class="wp-name">USDT-BSC</div>
+          </div>
+
+          <!-- Polygon -->
+          <div class="wp-net wp-polygon">
+            <div class="wp-badge">POL</div>
+            <div class="wp-icon ico-pol">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="#7b3fe4" stroke-width="2" fill="none"/>
+                <line x1="12" y1="5" x2="12" y2="19" stroke="#7b3fe4" stroke-width="2"/>
+                <line x1="5" y1="12" x2="19" y2="12" stroke="#7b3fe4" stroke-width="2"/>
+              </svg>
+            </div>
+            <div class="wp-name">USDT-Polygon</div>
+          </div>
+
+        </div>
+
+        <div class="select-hint">👆 Always select USDT-BSC (blue border)</div>
+
+        <div class="wp-caution">
+          <span style="font-size:15px;flex-shrink:0;">⚠️</span>
+          <p><strong>Always choose BSC network.</strong> Selecting TRC20 or Polygon causes permanent, unrecoverable loss of funds.</p>
+        </div>
+      </div>
+
+      <p style="font-size:12px;font-weight:300;color:var(--text-faint);margin-top:10px;line-height:1.7;">After selecting BSC, WinPay will display the USDT amount it expects to receive — you need that in the next step.</p>
+    </div>
+    <button class="gotit-btn" onclick="showStep(2)">Got It — Next Step</button>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="step-card step-2" id="step2">
+    <div class="step-header">
+      <div class="step-num">2</div>
+      <div class="step-title">Take a Screenshot of WinPay</div>
+    </div>
+    <div class="step-body">
+      <p>WinPay will show the USDT it expects to receive. Confirm it matches:</p>
+
+      <div class="val-box">
+        <div class="vb-inner">
+          <div class="vb-label">WinPay Expects to Receive</div>
+          <div class="vb-amount" id="s2-expect">—</div>
+        </div>
+        <div class="vb-unit">USDT</div>
+        <button class="copy-btn" onclick="copyVal('s2-expect', this)">Copy</button>
+      </div>
+
+      <div class="ss-box">
+        <span class="ico">📸</span>
+        <p><strong>Take a screenshot now!</strong> You must upload it to Binance in the next step. Make sure the WinPay USDT amount is clearly visible in the screenshot.</p>
+      </div>
+
+      <div class="match-box">
+        <span class="ico">🔍</span>
+        <div class="txt">
+          WinPay should show <strong id="s2-expect-check">—</strong> USDT.<br>
+          If it matches → continue. If not → go back and recheck your RP amount.
+        </div>
+      </div>
+    </div>
+    <button class="gotit-btn" onclick="showStep(3)">Screenshot Taken — Next Step</button>
+  </div>
+
+  <!-- STEP 3 -->
+  <div class="step-card step-3" id="step3">
+    <div class="step-header">
+      <div class="step-num">3</div>
+      <div class="step-title">Withdraw from Binance</div>
+    </div>
+    <div class="step-body">
+      <p>Open Binance → Withdraw USDT. Fill in the following:</p>
+
+      <div class="info-block">
+        📋 <strong>Address field:</strong> Upload the fresh screenshot you just took from WinPay. <strong>Always use a brand new screenshot</strong> — never reuse an old one.
+      </div>
+
+      <div class="info-block warn">
+        ⚠️ <strong>Old screenshots = permanent loss.</strong> Take a new screenshot every single time, moments before withdrawing.
+      </div>
+
+      <div class="bsc-tag">🔗 Network in Binance: BSC (BEP-20) — always</div>
+
+      <p style="font-size:12.5px;font-weight:300;margin:14px 0 6px;">Type this exact amount in Binance <strong style="font-weight:500;">Withdraw Amount</strong> field:</p>
+
+      <div class="val-box">
+        <div class="vb-inner">
+          <div class="vb-label">Type This in Binance</div>
+          <div class="vb-amount" id="s3-binance">—</div>
+        </div>
+        <div class="vb-unit">USDT</div>
+        <button class="copy-btn" onclick="copyVal('s3-binance', this)">Copy</button>
+      </div>
+
+      <div class="info-block">
+        ℹ️ Binance deducts <strong>0.01 USDT</strong> as network fee. That's why you send slightly more — WinPay will receive the exact amount it expects.
+      </div>
+    </div>
+    <button class="gotit-btn" onclick="showStep(4)">Withdrawal Sent — Next Step</button>
+  </div>
+
+  <!-- STEP 4 -->
+  <div class="step-card step-4" id="step4">
+    <div class="step-header">
+      <div class="step-num">4</div>
+      <div class="step-title">Match the Amounts</div>
+    </div>
+    <div class="step-body">
+      <p>Once Binance processes the withdrawal, verify these two amounts are <strong style="color:var(--navy);font-weight:500;">exactly the same</strong>:</p>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0;">
+        <div style="background:rgba(149,177,238,0.07);border:1px solid rgba(149,177,238,0.25);border-radius:13px;padding:14px;">
+          <div style="font-family:'Jost',sans-serif;font-size:8.5px;font-weight:500;text-transform:uppercase;letter-spacing:2px;color:var(--blue);margin-bottom:6px;">WinPay Screenshot</div>
+          <div style="font-family:'DM Mono',monospace;font-size:17px;color:var(--navy);font-weight:400;" id="s4-winpay">—</div>
+          <div style="font-family:'Jost',sans-serif;font-size:10px;color:var(--text-faint);margin-top:4px;letter-spacing:0.5px;">USDT</div>
+        </div>
+        <div style="background:rgba(231,241,168,0.25);border:1px solid rgba(149,177,238,0.25);border-radius:13px;padding:14px;">
+          <div style="font-family:'Jost',sans-serif;font-size:8.5px;font-weight:500;text-transform:uppercase;letter-spacing:2px;color:var(--blue);margin-bottom:6px;">Binance Received</div>
+          <div style="font-family:'DM Mono',monospace;font-size:17px;color:var(--navy);font-weight:400;" id="s4-received">—</div>
+          <div style="font-family:'Jost',sans-serif;font-size:10px;color:var(--text-faint);margin-top:4px;letter-spacing:0.5px;">USDT</div>
+        </div>
+      </div>
+
+      <div class="match-box">
+        <span class="ico">✅</span>
+        <div class="txt">
+          <strong>Both match</strong> → top-up is successful! Continue in WinPay.<br>
+          <strong style="color:#c0392b;">Don't match</strong> → do NOT proceed. Contact WinPay support immediately.
+        </div>
+      </div>
+    </div>
+    <button class="gotit-btn" onclick="showFinal()">Amounts Match — Complete ✓</button>
+  </div>
+
+  <!-- FINAL -->
+  <div class="step-card final-card" id="final-card">
+    <div class="final-title">Top-Up Complete</div>
+    <div class="final-sub">Transaction Summary</div>
+    <div class="sum-row"><span class="sl">RP Topped Up</span><span class="sv" id="f-rp">—</span></div>
+    <div class="sum-row"><span class="sl">WinPay Received</span><span class="sv" id="f-received">—</span></div>
+    <div class="sum-row"><span class="sl">You Sent (Binance)</span><span class="sv" id="f-sent">—</span></div>
+    <div class="sum-row"><span class="sl">Network Fee</span><span class="sv">0.0100 USDT</span></div>
+    <div class="sum-row"><span class="sl">Network Used</span><span class="sv">BSC (BEP-20)</span></div>
+    <button class="restart-btn" onclick="reset()">↩ Start Over</button>
+  </div>
+
+</div>
+
+<script>
+  let usdtVal=0, rateVal=0, topUpRP=0, winpayExpects=0, binanceAmount=0;
+
+  function shakeEl(el) {
+    el.classList.add('shake');
+    setTimeout(()=>el.classList.remove('shake'),400);
+  }
+
+  function confirmField1() {
+    const inp = document.getElementById('usdt-input');
+    const v = parseFloat(inp.value);
+    if (!v || v<=0) { shakeEl(inp.closest('.input-pill')); return; }
+    usdtVal = v;
+    document.getElementById('usdt-confirmed-val').textContent = v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:4});
+    document.getElementById('field1-section').style.display='none';
+    document.getElementById('field1-confirmed').style.display='block';
+    document.getElementById('field2-section').style.display='block';
+    setTimeout(()=>document.getElementById('rate-input').focus(),300);
+  }
+
+  function confirmField2() {
+    const inp = document.getElementById('rate-input');
+    const v = parseFloat(inp.value);
+    if (!v || v<=0) { shakeEl(inp.closest('.input-pill')); return; }
+    rateVal = v;
+    document.getElementById('rate-confirmed-val').textContent = v;
+    document.getElementById('field2-section').style.display='none';
+    document.getElementById('field2-confirmed').style.display='block';
+    document.getElementById('calc-btn').style.display='block';
+  }
+
+  function calculate() {
+    topUpRP = Math.floor(usdtVal * rateVal);
+    winpayExpects = Math.floor((topUpRP / rateVal) * 10000) / 10000;
+    binanceAmount = parseFloat((winpayExpects + 0.01).toFixed(4));
+
+    const rpFmt = topUpRP.toLocaleString();
+    document.getElementById('s1-rp').textContent = rpFmt;
+    document.getElementById('s1-rp-raw').textContent = topUpRP;
+    document.getElementById('s2-expect').textContent = winpayExpects.toFixed(4);
+    document.getElementById('s2-expect-check').textContent = winpayExpects.toFixed(4);
+    document.getElementById('s3-binance').textContent = binanceAmount.toFixed(4);
+    document.getElementById('s4-winpay').textContent = winpayExpects.toFixed(4);
+    document.getElementById('s4-received').textContent = winpayExpects.toFixed(4);
+    document.getElementById('f-rp').textContent = rpFmt + ' RP';
+    document.getElementById('f-received').textContent = winpayExpects.toFixed(4) + ' USDT';
+    document.getElementById('f-sent').textContent = binanceAmount.toFixed(4) + ' USDT';
+
+    document.getElementById('calc-btn').style.display='none';
+    showStep(1);
+  }
+
+  function showStep(n) {
+    const el = document.getElementById('step'+n);
+    el.style.display='block';
+    setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'start'}),120);
+  }
+
+  function showFinal() {
+    const el = document.getElementById('final-card');
+    el.style.display='block';
+    setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'start'}),120);
+  }
+
+  function copyVal(id, btn) {
+    const txt = document.getElementById(id).textContent.replace(/,/g,'').trim();
+    doCopy(txt, btn);
+  }
+
+  function copyRaw(id, btn) {
+    const txt = document.getElementById(id).textContent.trim();
+    doCopy(txt, btn);
+  }
+
+  function doCopy(txt, btn) {
+    navigator.clipboard.writeText(txt).then(()=>{
+      const orig = btn.textContent;
+      btn.textContent='Copied!'; btn.classList.add('copied');
+      setTimeout(()=>{ btn.textContent=orig; btn.classList.remove('copied'); },1800);
+    });
+  }
+
+  function reset() {
+    usdtVal=0; rateVal=0;
+    document.getElementById('usdt-input').value='';
+    document.getElementById('rate-input').value='106';
+    document.getElementById('field1-section').style.display='block';
+    ['field1-confirmed','field2-section','field2-confirmed'].forEach(id=>document.getElementById(id).style.display='none');
+    document.getElementById('calc-btn').style.display='none';
+    ['step1','step2','step3','step4','final-card'].forEach(id=>document.getElementById(id).style.display='none');
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+
+  document.getElementById('usdt-input').addEventListener('keydown',e=>{if(e.key==='Enter')confirmField1();});
+  document.getElementById('rate-input').addEventListener('keydown',e=>{if(e.key==='Enter')confirmField2();});
+
+  // ── PARTICLES ──
+  (function(){
+    const canvas = document.getElementById('particle-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const COLORS = [
+      'rgba(149,177,238,',   // soft blue
+      'rgba(54,76,132,',     // navy
+      'rgba(231,241,168,',   // light green
+    ];
+
+    let W, H, particles = [];
+
+    function resize(){
+      W = canvas.width  = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function rand(a,b){ return a + Math.random()*(b-a); }
+
+    function Particle(){
+      this.reset = function(){
+        this.x  = rand(0, W);
+        this.y  = rand(0, H);
+        this.r  = rand(1, 3.5);
+        this.vx = rand(-0.22, 0.22);
+        this.vy = rand(-0.35, -0.08);
+        this.alpha = rand(0.08, 0.45);
+        this.fadeSpeed = rand(0.0008, 0.002);
+        this.growing   = true;
+        this.maxAlpha  = this.alpha;
+        this.color = COLORS[Math.floor(Math.random()*COLORS.length)];
+        // Some particles are tiny glints
+        this.glint = Math.random() < 0.2;
+        if(this.glint){ this.r = rand(0.5,1.5); this.alpha = rand(0.5,0.9); }
+      };
+      this.reset();
+      // Spread initial positions
+      this.y = rand(0, H);
+    }
+
+    for(let i=0;i<90;i++) particles.push(new Particle());
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+
+      particles.forEach(p=>{
+        // Move
+        p.x += p.vx;
+        p.y += p.vy;
+
+        // Fade in/out
+        if(p.growing){
+          p.alpha += p.fadeSpeed;
+          if(p.alpha >= p.maxAlpha) p.growing = false;
+        } else {
+          p.alpha -= p.fadeSpeed * 0.6;
+        }
+
+        // Reset when off screen or faded
+        if(p.y < -10 || p.x < -10 || p.x > W+10 || p.alpha <= 0){
+          p.reset();
+          p.y = H + 5;
+        }
+
+        // Draw circle
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+        ctx.fillStyle = p.color + p.alpha + ')';
+        ctx.fill();
+
+        // Glint gets a soft outer glow
+        if(p.glint){
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r*2.5, 0, Math.PI*2);
+          ctx.fillStyle = p.color + (p.alpha*0.15) + ')';
+          ctx.fill();
+        }
+      });
+
+      // Draw subtle connecting lines between nearby particles
+      for(let i=0;i<particles.length;i++){
+        for(let j=i+1;j<particles.length;j++){
+          const a = particles[i], b = particles[j];
+          const dx=a.x-b.x, dy=a.y-b.y;
+          const dist=Math.sqrt(dx*dx+dy*dy);
+          if(dist<80){
+            const lineAlpha = (1-dist/80)*0.04;
+            ctx.beginPath();
+            ctx.moveTo(a.x,a.y);
+            ctx.lineTo(b.x,b.y);
+            ctx.strokeStyle = `rgba(149,177,238,${lineAlpha})`;
+            ctx.lineWidth=0.5;
+            ctx.stroke();
+          }
+        }
+      }
+
+      requestAnimationFrame(draw);
+    }
+    draw();
+  })();
+</script>
+</body>
+</html>
